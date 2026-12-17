@@ -31,6 +31,12 @@ describe('DataProviderApiService', () => {
     global.fetch = originalFetch;
   });
 
+  describe('API_BASE_URL', () => {
+    it('equals the new ingestion base URL', () => {
+      expect(API_BASE_URL).toBe('https://energia.serviciosmin.gob.es/ServiciosRestCarburantes/PreciosCarburantes');
+    });
+  });
+
   describe('getStations', () => {
     it('returns parsed data on successful response', async () => {
       const mockData = {
@@ -213,7 +219,7 @@ describe('DataProviderApiService', () => {
       const { DataProviderApiService } = await import('@/infrastructure/providers/minetur/data-provider-api.service');
       const result = await DataProviderApiService.getMunicipalities();
 
-      expect(global.fetch).toHaveBeenCalledWith(`${API_BASE_URL}/Listados/Municipios`, {
+      expect(global.fetch).toHaveBeenCalledWith(`${API_BASE_URL}/Listados/Municipios/`, {
         headers: { 'Content-Type': 'application/json' },
       });
       expect(result).toEqual(mockData);

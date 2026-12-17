@@ -1,1 +1,1 @@
-export const API_BASE_URL = "https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes";
+export const API_BASE_URL = "https://energia.serviciosmin.gob.es/ServiciosRestCarburantes/PreciosCarburantes";

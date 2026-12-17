@@ -47,7 +47,7 @@ export class DataProviderApiService {
 
   static getMunicipalities = async (): Promise<MunicipalitiesDto[] | null> => {
     try {
-      const response = await fetch(`${API_BASE_URL}/Listados/Municipios`, {
+      const response = await fetch(`${API_BASE_URL}/Listados/Municipios/`, {
         headers: commonHeaders
       });
       if (!response.ok) {
