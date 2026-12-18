@@ -1,4 +1,4 @@
-import type BetterSqlite3 from 'better-sqlite3';
+import type { DatabaseSync } from 'node:sqlite';
 import { getMemorySqlite, resetMemoryDb } from '@/infrastructure/persistence/memory-db';
 
 const FUEL_STATIONS_DDL = `CREATE TABLE IF NOT EXISTS fuel_stations (
@@ -56,7 +56,7 @@ const LAST_UPDATED_DDL = 'CREATE TABLE IF NOT EXISTS last_updated (lastUpdated T
  */
 export function ensureMemorySchema(): void {
   resetMemoryDb();
-  const sqlite: BetterSqlite3.Database = getMemorySqlite();
+  const sqlite: DatabaseSync = getMemorySqlite();
   sqlite.exec(FUEL_STATIONS_DDL);
   sqlite.exec(LAST_UPDATED_DDL);
 }

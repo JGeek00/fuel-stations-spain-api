@@ -1,5 +1,5 @@
 import * as Sentry from '@sentry/node';
-import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
+import type { NodeSQLiteDatabase } from 'drizzle-orm/node-sqlite';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { sql } from 'drizzle-orm';
 import { Pool } from 'pg';
@@ -23,7 +23,7 @@ import { logger } from '@/shared/utils/logger';
 
 export class DatabaseService {
   // `config` keeps the legacy database.service.spec assertion typecheckable.
-  private _memoryDbInstance: (BetterSQLite3Database & { config?: { dialect?: string } }) | null = null;
+  private _memoryDbInstance: (NodeSQLiteDatabase & { config?: { dialect?: string } }) | null = null;
   private _persistedDbInstance: PersistedDb | null = null;
 
   get memoryDbInstance() {
@@ -41,7 +41,7 @@ export class DatabaseService {
   }
 
   private async initMemoryDb(): Promise<void> {
-    // Memory DB is now a better-sqlite3 `:memory:` database behind Drizzle
+    // Memory DB is now a node:sqlite `:memory:` database behind Drizzle
     // (src/models/db/memory-db.ts); tables are created by the model adapters,
     // replacing Sequelize's sync({ alter: true }).
     logger.info("✅ Memory DB initialized")
@@ -75,7 +75,7 @@ export class DatabaseService {
         password: process.env.POSTGRES_PASSWORD,
         database: process.env.POSTGRES_DATABASE,
       });
-      const db = drizzle(pool) as unknown as PersistedDb;
+      const db = drizzle({ client: pool }) as unknown as PersistedDb;
       // Sequelize `authenticate()` equivalent: a `select 1` over the pool.
       db.authenticate = () => pool.query('select 1');
       this._persistedDbInstance = db;
