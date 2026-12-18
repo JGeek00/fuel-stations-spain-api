@@ -1,30 +1,29 @@
-import { DatabaseSync } from 'node:sqlite';
-import { drizzle } from 'drizzle-orm/node-sqlite';
+import Database from 'better-sqlite3';
+import type BetterSqlite3 from 'better-sqlite3';
+import { drizzle } from 'drizzle-orm/better-sqlite3';
 import { integer, real, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 
-const createMemoryDb = (sqlite: DatabaseSync) => drizzle({ client: sqlite });
-
 /**
- * Shared node:sqlite `:memory:` database behind the realtime Drizzle
+ * Shared better-sqlite3 `:memory:` database behind the realtime Drizzle
  * tables. `resetMemoryDb()` swaps in a fresh `:memory:` database (per-test
  * isolation); `ensureMemorySchema()` in infrastructure also recreates the
  * fuel_stations + last_updated tables.
  */
-export const memorySqlite = new DatabaseSync(':memory:');
+export const memorySqlite: BetterSqlite3.Database = new Database(':memory:');
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export const memoryDb = createMemoryDb(memorySqlite) as any;
+export const memoryDb = drizzle(memorySqlite) as any;
 
-let active = { sqlite: memorySqlite, db: memoryDb };
+let active = { sqlite: memorySqlite as BetterSqlite3.Database, db: memoryDb };
 
-export const getMemorySqlite = (): DatabaseSync => active.sqlite;
+export const getMemorySqlite = (): BetterSqlite3.Database => active.sqlite;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const getMemoryDb = (): any => active.db;
 
 export const resetMemoryDb = (): void => {
-  const sqlite = new DatabaseSync(':memory:');
+  const sqlite = new Database(':memory:');
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  active = { sqlite, db: createMemoryDb(sqlite) as any };
+  active = { sqlite, db: drizzle(sqlite) as any };
   ensureHistoricTable(sqlite);
   ensureHistoricNoDataTable(sqlite);
 };
@@ -135,7 +134,7 @@ export const historicNoDataTable = sqliteTable('historic_no_data', {
   date: text('date').primaryKey(),
 });
 
-const ensureHistoricTable = (sqlite: DatabaseSync): void => {
+const ensureHistoricTable = (sqlite: BetterSqlite3.Database): void => {
   sqlite.exec(`CREATE TABLE IF NOT EXISTS historic_data (
   id TEXT PRIMARY KEY,
   stationId TEXT,
@@ -168,7 +167,7 @@ const ensureHistoricTable = (sqlite: DatabaseSync): void => {
 )`);
 };
 
-const ensureHistoricNoDataTable = (sqlite: DatabaseSync): void => {
+const ensureHistoricNoDataTable = (sqlite: BetterSqlite3.Database): void => {
   sqlite.exec('CREATE TABLE IF NOT EXISTS historic_no_data (date TEXT PRIMARY KEY)');
 };
 

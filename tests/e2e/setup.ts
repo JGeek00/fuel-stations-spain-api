@@ -3,7 +3,7 @@ import type { Server } from 'node:http';
 import type { Application } from 'express';
 
 /**
- * Shared e2e boot helpers. Each spec file runs against the shared node:sqlite
+ * Shared e2e boot helpers. Each spec file runs against the shared better-sqlite3
  * `:memory:` database from `src/infrastructure/persistence/memory-db.ts` (vitest isolates files
  * by default) and must never import `@/server` or call `databaseService.init()`.
  *

@@ -19,6 +19,10 @@ COPY scripts ./scripts
 # Install pnpm
 RUN npm install -g pnpm@latest
 
+# Native toolchain for better-sqlite3 (no prebuilds shipped: prebuild-install
+# falls back to node-gyp compile)
+RUN apk add --no-cache python3 make g++
+
 # Install dependencies
 RUN pnpm install --frozen-lockfile
 
@@ -45,7 +49,9 @@ COPY --from=builder /app/dist ./dist
 COPY package*.json ./
 COPY pnpm-lock.yaml ./
 COPY pnpm-workspace.yaml ./
-RUN pnpm install --prod --frozen-lockfile
+# Native toolchain: better-sqlite3 compiles from source at install time
+# (removed afterwards to keep the runtime image lean)
+RUN apk add --no-cache python3 make g++ && pnpm install --prod --frozen-lockfile && apk del python3 make g++
 
 # Start application
 CMD [ "pnpm", "start" ]
