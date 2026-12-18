@@ -13,6 +13,11 @@ import type { HistoricPrice } from '@/domain/entities/HistoricPrice.model';
 import { HISTORIC_PRICE_COLUMNS } from './fuel-fields';
 import type { IHistoricRepository } from '@/application/ports/repositories';
 
+// Single-statement bulk inserts of a 7-day batch (~80k rows) overflow
+// drizzle's recursive query builder (RangeError), so inserts go in chunks
+// (same pattern as StationRepository.replaceAll; same semantics).
+const INSERT_CHUNK_SIZE = 500;
+
 /**
  * Historic repository — the ONLY place allowed to decide PG-vs-memory.
  * Replaces the seam duplicated in historic-prices.controller,
@@ -57,10 +62,12 @@ class HistoricRepository implements IHistoricRepository {
   async insertHistoricBatch(rows: HistoricPrice[]): Promise<void> {
     if (rows.length === 0) return;
     const { db, h } = this.backend();
-    await db
-      .insert(h)
-      .values(rows.map((station) => ({ id: randomUUID(), ...station })))
-      .onConflictDoNothing();
+    for (let i = 0; i < rows.length; i += INSERT_CHUNK_SIZE) {
+      await db
+        .insert(h)
+        .values(rows.slice(i, i + INSERT_CHUNK_SIZE).map((station) => ({ id: randomUUID(), ...station })))
+        .onConflictDoNothing();
+    }
   }
 
   /** Marks a date as having no data to avoid retrying it. */

@@ -53,6 +53,8 @@ const makeHistoricRow = (overrides: Partial<HistoricPrice> = {}): HistoricPrice 
 // Flexible Drizzle-pg handle mock: chainable builder resolving to `rows`.
 function createPgDbMock(initialRows: unknown[] = []) {
   const state = { rows: initialRows };
+  // Records every .values() argument so tests can assert insert chunk sizes.
+  const insertValues: unknown[] = [];
   const builder: Record<string, any> = {
     from: vi.fn(() => builder),
     where: vi.fn(() => builder),
@@ -65,13 +67,16 @@ function createPgDbMock(initialRows: unknown[] = []) {
     select: vi.fn(() => builder),
     selectDistinct: vi.fn(() => builder),
     insert: vi.fn(() => ({
-      values: vi.fn(() => ({
-        onConflictDoNothing: vi.fn(async () => undefined),
-        then: (onFulfilled: (v: unknown) => unknown) => Promise.resolve(undefined).then(onFulfilled),
-      })),
+      values: vi.fn((values: unknown) => {
+        insertValues.push(values);
+        return {
+          onConflictDoNothing: vi.fn(async () => undefined),
+          then: (onFulfilled: (v: unknown) => unknown) => Promise.resolve(undefined).then(onFulfilled),
+        };
+      }),
     })),
   };
-  return { db, builder, state };
+  return { db, builder, state, insertValues };
 }
 
 describe('HistoricRepository', () => {
@@ -142,6 +147,17 @@ describe('HistoricRepository', () => {
       const stored = await getMemoryDb().select().from(historicFuelStationsTable);
       expect(stored).toHaveLength(2);
       for (const row of stored) expect(row.id).toBeTruthy();
+    });
+
+    it('persists every row of a >500-row batch (chunked insert is lossless)', async () => {
+      const rows: HistoricPrice[] = Array.from({ length: 1201 }, (_, i) =>
+        makeHistoricRow({ stationId: `ES${String(i).padStart(4, '0')}`, date: '2025-03-01' }),
+      );
+
+      await historicRepository.insertHistoricBatch(rows);
+
+      const stored = await getMemoryDb().select().from(historicFuelStationsTable);
+      expect(stored).toHaveLength(1201);
     });
 
     it('does not touch the DB when the batch is empty', async () => {
@@ -223,6 +239,26 @@ describe('HistoricRepository', () => {
       const values = db.insert.mock.results[0].value.values;
       expect(values).toHaveBeenCalledWith([expect.objectContaining({ stationId: 'ES001', id: expect.any(String) })]);
       expect(values.mock.results[0].value.onConflictDoNothing).toHaveBeenCalled();
+    });
+
+    it('chunks a >500-row batch into inserts of at most 500 rows (regression: RangeError on ~80k-row insert)', async () => {
+      const { db, insertValues } = createPgDbMock();
+      setPersistedDb(db);
+      const rows: HistoricPrice[] = Array.from({ length: 1201 }, (_, i) =>
+        makeHistoricRow({ stationId: `ES${String(i).padStart(4, '0')}`, date: '2025-03-01' }),
+      );
+
+      await historicRepository.insertHistoricBatch(rows);
+
+      expect(db.insert).toHaveBeenCalledTimes(3);
+      expect(db.insert).toHaveBeenCalledWith(pgHistoricData);
+      const sizes = insertValues.map((values) => (values as unknown[]).length);
+      expect(sizes).toEqual([500, 500, 201]);
+      expect(sizes.every((size) => size <= 500)).toBe(true);
+      const flat = insertValues.flat() as { id?: unknown; stationId?: unknown }[];
+      expect(flat).toHaveLength(1201);
+      expect(flat.every((row) => typeof row.id === 'string' && row.id.length > 0)).toBe(true);
+      expect(new Set(flat.map((row) => row.stationId)).size).toBe(1201);
     });
 
     it('marks no-data dates in the pg table', async () => {
