@@ -62,6 +62,33 @@ describe('logger', () => {
     expect(output).toContain('arg1 arg2 42');
   });
 
+  it('serializes plain object arguments as JSON, not [object Object]', () => {
+    logger.info('Realtime data cron registered', { cronTime: '0,30 * * * *' });
+
+    const output = stdoutWrite.mock.calls[0][0];
+    expect(output).toContain('Realtime data cron registered');
+    expect(output).toContain('"cronTime":"0,30 * * * *"');
+    expect(output).not.toContain('[object Object]');
+  });
+
+  it('serializes array arguments as JSON', () => {
+    logger.info('ids', [1, 2, 3]);
+
+    const output = stdoutWrite.mock.calls[0][0];
+    expect(output).toContain('ids [1,2,3]');
+    expect(output).not.toContain('[object Object]');
+  });
+
+  it('does not throw for circular object arguments', () => {
+    const circular: Record<string, unknown> = { name: 'loop' };
+    circular.self = circular;
+
+    expect(() => logger.info('circular message', circular)).not.toThrow();
+
+    const output = stdoutWrite.mock.calls[0][0];
+    expect(output).toContain('circular message');
+  });
+
   it('banner always writes regardless of level', () => {
     logger.banner('startup banner');
 

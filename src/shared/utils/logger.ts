@@ -69,7 +69,17 @@ function timestamp(): string {
 
 function formatArgs(...args: unknown[]): string {
   return args
-    .map((arg) => (arg instanceof Error ? `${arg.message}\n${arg.stack ?? ''}` : String(arg)))
+    .map((arg) => {
+      if (arg instanceof Error) return `${arg.message}\n${arg.stack ?? ''}`;
+      if (typeof arg === 'object' && arg !== null) {
+        try {
+          return JSON.stringify(arg) ?? String(arg);
+        } catch {
+          return String(arg);
+        }
+      }
+      return String(arg);
+    })
     .join(' ');
 }
 
