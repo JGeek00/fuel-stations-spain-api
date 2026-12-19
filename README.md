@@ -58,6 +58,23 @@ Data source: [Spanish government public API](https://datos.gob.es/es/catalogo/e0
 | `MCP_MAX_SESSIONS` | Maximum number of concurrent MCP sessions | No | `100` |
 | `MCP_SESSION_CLEANUP_INTERVAL_MS` | Interval between MCP session cleanup runs (milliseconds) | No | `300000` (5 min) |
 
+## Municipality polygons
+Municipality boundary polygons (GeoJSON, WGS84) are stored under `data/municipality-polygons` resolved from the process working directory (`process.cwd()`). There is intentionally **no environment variable** for this directory: in the container the working directory is `/app`, so files land in `/app/data/municipality-polygons` (host `/data` bind-mounted to container `/app/data` by `docker-compose.yaml`); in development, running from the project root, files land in `<project>/data/municipality-polygons` (gitignored via `/data/` in `.gitignore`). The service creates the `municipality-polygons` subdirectory itself.
+
+At startup, as the last startup step, the service downloads any missing polygons from the IGN (CNIG) and logs progress (missing/total at start, progress while downloading, and a final downloaded/skipped/failed/duration summary). Valid files already present are treated as cache hits and left untouched.
+
+### Manual seeding
+You can pre-seed the volume before starting the service. The contract is one file per municipality:
+
+- Path: `/app/data/municipality-polygons/{codine5}.json` in the container (host `/data/municipality-polygons/{codine5}.json`); in dev, `<project>/data/municipality-polygons/{codine5}.json`. The file name is the 5-digit INE municipality code, zero-padded.
+- Contents: **only** the GeoJSON geometry object (`{"type":"Polygon"|"MultiPolygon","coordinates":[...]}`) in WGS84 — no Feature/FeatureCollection wrapper.
+- A valid seeded file is a cache hit: it is skipped at startup and never re-downloaded.
+- A missing or corrupt file (invalid JSON, or geometry that is not a non-empty Polygon/MultiPolygon) is treated as missing and (re)downloaded at startup.
+
+If the IGN centroids cannot be loaded at startup, the polygon download step is skipped (with a warning) and the municipalities endpoints answer `503` until a later realtime cycle loads them.
+
+Attribution: municipality centroids and boundaries come from the Instituto Geográfico Nacional (IGN) / Centro Nacional de Información Geográfica (CNIG), © IGN, licensed under [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
 ## Import historic data
 The API fetches the historic data between the last date on the database and the current date when the API is started, and every day at 01:00 AM, however, the database must have some preloaded data in order to fetch that remaining data.
 I have created a [tool](https://github.com/JGeek00/historic-fuel-stations-fetcher) to fetch the historic data from the public API and then import it to the persistent database. Follow the instructions on that repository to fetch the data and import to the database.

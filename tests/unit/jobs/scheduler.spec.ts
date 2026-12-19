@@ -9,6 +9,11 @@ vi.mock('@/jobs/HistoricBackfill.job', () => ({
   registerHistoricBackfillJob: vi.fn(),
   runHistoricBackfillNow: vi.fn(),
 }));
+// S2/D2: polygons download is awaited LAST in startScheduledJobs (no cron).
+vi.mock('@/jobs/PolygonsDownload.job', () => ({
+  registerPolygonsDownloadJob: vi.fn(),
+  runPolygonsDownloadNow: vi.fn(),
+}));
 vi.mock('@/infrastructure/persistence/memory-db', () => ({
   isPersistedDbInitialized: vi.fn(),
 }));
@@ -17,6 +22,7 @@ vi.mock('@/infrastructure/persistence/memory-db', () => ({
 import { startScheduledJobs, registerScheduledJobs } from '@/jobs/scheduler';
 import { registerRealtimeJob, runRealtimeSyncNow } from '@/jobs/RealtimeSync.job';
 import { registerHistoricBackfillJob, runHistoricBackfillNow } from '@/jobs/HistoricBackfill.job';
+import { registerPolygonsDownloadJob, runPolygonsDownloadNow } from '@/jobs/PolygonsDownload.job';
 import { isPersistedDbInitialized } from '@/infrastructure/persistence/memory-db';
 
 const mockRunRealtime = vi.mocked(runRealtimeSyncNow) as Mock;
@@ -24,12 +30,15 @@ const mockRegisterRealtime = vi.mocked(registerRealtimeJob) as Mock;
 const mockRunBackfill = vi.mocked(runHistoricBackfillNow) as Mock;
 const mockRegisterBackfill = vi.mocked(registerHistoricBackfillJob) as Mock;
 const mockIsPersistedInitialized = vi.mocked(isPersistedDbInitialized) as Mock;
+const mockRunPolygons = vi.mocked(runPolygonsDownloadNow) as Mock;
+const mockRegisterPolygons = vi.mocked(registerPolygonsDownloadJob) as Mock;
 
 describe('jobs/scheduler', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockRunRealtime.mockResolvedValue(undefined);
     mockRunBackfill.mockResolvedValue(undefined);
+    mockRunPolygons.mockResolvedValue(undefined);
   });
 
   describe('startScheduledJobs', () => {
@@ -63,6 +72,38 @@ describe('jobs/scheduler', () => {
 
       expect(mockRunBackfill).not.toHaveBeenCalled();
       expect(mockRegisterBackfill).not.toHaveBeenCalled();
+    });
+
+    it('awaits the polygons download LAST, after realtime sync and historic backfill (S2/D2)', async () => {
+      mockIsPersistedInitialized.mockReturnValue(true);
+
+      await startScheduledJobs();
+
+      expect(mockRunPolygons).toHaveBeenCalledTimes(1);
+      const polygonsOrder = mockRunPolygons.mock.invocationCallOrder[0];
+      expect(polygonsOrder).toBeGreaterThan(mockRunRealtime.mock.invocationCallOrder[0]);
+      expect(polygonsOrder).toBeGreaterThan(mockRegisterRealtime.mock.invocationCallOrder[0]);
+      expect(polygonsOrder).toBeGreaterThan(mockRunBackfill.mock.invocationCallOrder[0]);
+      expect(polygonsOrder).toBeGreaterThan(mockRegisterBackfill.mock.invocationCallOrder[0]);
+    });
+
+    it('still runs the polygons download last when there is no persisted db', async () => {
+      mockIsPersistedInitialized.mockReturnValue(false);
+
+      await startScheduledJobs();
+
+      expect(mockRunPolygons).toHaveBeenCalledTimes(1);
+      expect(mockRunPolygons.mock.invocationCallOrder[0]).toBeGreaterThan(
+        mockRegisterRealtime.mock.invocationCallOrder[0],
+      );
+    });
+
+    it('does not register a polygons cron (one-off startup download only, D2)', async () => {
+      mockIsPersistedInitialized.mockReturnValue(true);
+
+      await startScheduledJobs();
+
+      expect(mockRegisterPolygons).not.toHaveBeenCalled();
     });
   });
 

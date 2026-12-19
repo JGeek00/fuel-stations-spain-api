@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
 
 // ── Mock all dependencies shared by resources ────────────────────────────────
 // The municipalities resource reads through the real in-memory
@@ -58,6 +58,7 @@ import {
 } from '@/interfaces/mcp/resources';
 import { DatabaseService } from '@/infrastructure/database/database.service';
 import { municipalitiesRepository } from '@/infrastructure/persistence/MunicipalitiesRepository';
+import { municipalityCentroidsRepository } from '@/infrastructure/persistence/MunicipalityCentroidsRepository';
 import { getDatabaseStatusUseCase } from '@/application/usecases/GetDatabaseStatus.usecase';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -442,6 +443,12 @@ describe('registerMunicipalitiesResource', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     (municipalitiesRepository as any).data = [];
+    // Ready centroids so the shared usecase gate passes.
+    municipalityCentroidsRepository.replaceAll(new Map([[99999, { latitude: 40, longitude: -3 }]]));
+  });
+
+  afterEach(() => {
+    municipalityCentroidsRepository.clear();
   });
 
   it('exports a function', () => {
@@ -524,5 +531,16 @@ describe('registerMunicipalitiesResource', () => {
     const text = result.contents[0].text;
     expect(text).toContain('\n');
     expect(() => JSON.parse(text)).not.toThrow();
+  });
+
+  it('readCallback throws the centroids gate error with message + code (not contents, not generic internal error)', async () => {
+    const { instance, calls } = createMockMcpServer();
+    municipalityCentroidsRepository.clear();
+    registerMunicipalitiesResource(instance as never, municipalitiesRepository);
+    const { readCallback } = getReadCallback(calls, 'municipalities-list');
+
+    await expect(readCallback()).rejects.toThrow(
+      /Municipality centroids are not available yet \(UPSTREAM_UNAVAILABLE\)/,
+    );
   });
 });

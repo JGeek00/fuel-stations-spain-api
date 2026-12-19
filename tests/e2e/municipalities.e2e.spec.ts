@@ -12,6 +12,7 @@ vi.mock('@/shared/utils/logger', () => ({
 
 import { initExpress } from '@/express';
 import { municipalitiesRepository } from '@/infrastructure/persistence/MunicipalitiesRepository';
+import { municipalityCentroidsRepository } from '@/infrastructure/persistence/MunicipalityCentroidsRepository';
 import type { Municipality } from '@/domain/entities/Municipality.model';
 import { listenApp, closeTestServer, type TestServer } from './setup';
 
@@ -42,6 +43,8 @@ beforeAll(async () => {
   // The municipalities repository owns the in-memory store; seeding it directly
   // keeps the response deterministic (no network fetch).
   municipalitiesRepository.replaceAll(seededMunicipalities as unknown as Record<string, unknown>[]);
+  // Ready centroids (unrelated codine) so the gate passes; seeded ids get null lat/lon.
+  municipalityCentroidsRepository.replaceAll(new Map([[99999, { latitude: 40, longitude: -3 }]]));
 
   testServer = await listenApp(initExpress());
 });
@@ -51,7 +54,9 @@ describe('GET /municipalities (e2e over real HTTP)', () => {
     const response = await fetch(`${testServer.baseUrl}/municipalities`);
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ municipalities: seededMunicipalities });
+    expect(await response.json()).toEqual({
+      municipalities: seededMunicipalities.map((m) => ({ ...m, latitude: null, longitude: null })),
+    });
   });
 
   it('404 when DISABLE_MUNICIPALITIES=true', async () => {
@@ -71,5 +76,6 @@ describe('GET /municipalities (e2e over real HTTP)', () => {
 
 afterAll(async () => {
   municipalitiesRepository.replaceAll([]);
+  municipalityCentroidsRepository.clear();
   await closeTestServer(testServer);
 });

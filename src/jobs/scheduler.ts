@@ -1,6 +1,7 @@
 import { isPersistedDbInitialized } from '@/infrastructure/persistence/memory-db';
 import { registerRealtimeJob, runRealtimeSyncNow } from './RealtimeSync.job';
 import { registerHistoricBackfillJob, runHistoricBackfillNow } from './HistoricBackfill.job';
+import { runPolygonsDownloadNow } from './PolygonsDownload.job';
 
 /**
  * Composition root for scheduled work.
@@ -15,6 +16,9 @@ export async function startScheduledJobs(): Promise<void> {
     await runHistoricBackfillNow();
     registerHistoricBackfillJob();
   }
+
+  // LAST startup step: download missing municipality polygons (one-off, no cron).
+  await runPolygonsDownloadNow();
 }
 
 export function registerScheduledJobs(): void {

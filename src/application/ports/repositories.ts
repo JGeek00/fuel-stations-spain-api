@@ -47,3 +47,31 @@ export interface IMunicipalitiesRepository {
   list(filters?: { province?: string; region?: string; search?: string }): Record<string, unknown>[];
   replaceAll(data: Record<string, unknown>[]): void;
 }
+
+export interface MunicipalityCentroid {
+  latitude: number;
+  longitude: number;
+}
+
+/** In-memory IGN municipality centroids (layer 7), keyed by numeric codine. */
+export interface IMunicipalityCentroidsRepository {
+  replaceAll(centroids: Map<number, MunicipalityCentroid>): void;
+  get(codine: number): MunicipalityCentroid | undefined;
+  has(codine: number): boolean;
+  size(): number;
+  isReady(): boolean;
+  clear(): void;
+  codines(): number[];
+}
+
+export interface MunicipalityGeometry {
+  type: 'Polygon' | 'MultiPolygon';
+  coordinates: unknown;
+}
+
+/** Municipality boundary geometries: memory cache -> disk -> on-demand IGN fetch. */
+export interface IMunicipalityPolygonsStore {
+  getGeometry(codine5: string, dir?: string): Promise<MunicipalityGeometry | null>;
+  isValidGeometryFile(filePathOrGeometry: unknown): Promise<boolean>;
+  writeGeometryAtomic(codine5: string, geometry: MunicipalityGeometry, dir?: string): Promise<void>;
+}

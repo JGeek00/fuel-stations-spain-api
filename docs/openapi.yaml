@@ -21,7 +21,7 @@ info:
 
     The `/historic-prices` endpoint returns a daily price history for a specific station over a date range (max 1 year). Optionally include the current price with `includeCurrentPrices=true`.
 
-  version: 1.12.4
+  version: 1.12.5
   license:
     name: GPL-3.0-only
     url: https://www.gnu.org/licenses/gpl-3.0.html
@@ -105,18 +105,16 @@ paths:
           required: false
           schema:
             type: string
-            pattern: '^-?[0-9]+\.?[0-9]*,-?[0-9]+\.?[0-9]*$'
+            pattern: '^[+-]?[0-9]+\.?[0-9]*,[+-]?[0-9]+\.?[0-9]*$'
             example: "40.4168,-3.7038"
         - name: distance
           in: query
           description: |
-            Search radius in kilometers around the `coordinates` point. If `distance` is provided, `coordinates` is also required. Minimum: 10 km, maximum: 50 km. Default: 30 km.
+            Search radius in kilometers around the `coordinates` point. If `distance` is provided, `coordinates` is also required. Values are clamped to 10..50 km (out-of-range values are clamped, not rejected). Default: 30 km.
           required: false
           schema:
             type: integer
             format: int32
-            minimum: 10
-            maximum: 50
             default: 30
       responses:
         "200":
@@ -341,8 +339,44 @@ paths:
       tags:
         - Municipalities
       summary: List municipalities
-      description: Returns the complete list of Spanish municipalities with their associated provinces and autonomous regions (comunidades autónomas).
+      description: |
+        Returns Spanish municipalities with their associated provinces and autonomous regions (comunidades autónomas), enriched with IGN centroid `latitude`/`longitude` (null when no centroid exists for the municipality).
+
+        Without `search`, the complete list is returned (optionally filtered by `province`/`region`). With `search`, results are matched diacritic-insensitively and ranked: municipality name starting with the term first, then name containing it, then province containing it (alphabetical tiebreak). `limit` defaults to 20 when `search` is present.
+
+        Returns `503` while IGN centroid data is unavailable in this process.
       operationId: getMunicipalities
+      parameters:
+        - name: search
+          in: query
+          description: Diacritic- and case-insensitive locality search, matched against municipality and province names. Trimmed, maximum 100 characters. When present, `limit` defaults to 20.
+          required: false
+          schema:
+            type: string
+            maxLength: 100
+            example: "cordoba"
+        - name: limit
+          in: query
+          description: Maximum number of results when searching. Validated as an integer between 1 and 100 whenever present (invalid values are rejected), but only applied when `search` is present; without `search` the full list is returned. Defaults to 20 when `search` is present.
+          required: false
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: province
+          in: query
+          description: Filter by province name (case-insensitive substring match).
+          required: false
+          schema:
+            type: string
+        - name: region
+          in: query
+          description: Filter by autonomous community (region) name (case-insensitive substring match).
+          required: false
+          schema:
+            type: string
       responses:
         "200":
           description: Successful response with municipality data
@@ -358,6 +392,116 @@ paths:
                     municipality: "Madrid"
                     province: "MADRID"
                     region: "Madrid"
+                    latitude: 40.4168
+                    longitude: -3.7038
+        "400":
+          description: Validation error (e.g. invalid `limit` or `search`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        "503":
+          description: IGN municipality centroids are not available yet
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                error:
+                  message: "Municipality centroids are not available yet"
+                  code: "UPSTREAM_UNAVAILABLE"
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+
+  /municipalities/{municipalityId}/service-stations:
+    get:
+      tags:
+        - Municipalities
+      summary: Get fuel stations around a locality
+      description: |
+        Returns the locality (with its IGN centroid as a GeoJSON Point and its boundary geometry) plus the fuel stations around it, using the same geolocation query (`coordinates` + `distance`, clamped 10–50 km, default 30 km) and response shape as `/service-stations`.
+
+        The search center is the locality centroid unless `coordinates` overrides it. Returns `404` for an unknown municipality, and `503` when IGN centroid/boundary data is unavailable.
+      operationId: getMunicipalityServiceStations
+      parameters:
+        - name: municipalityId
+          in: path
+          description: Municipality reference ID (e.g. `28079` for Madrid).
+          required: true
+          schema:
+            type: integer
+            format: int32
+            example: 28079
+        - name: distance
+          in: query
+          description: Search radius in kilometers around the center point. Values are clamped to 10..50 km (out-of-range values are clamped, not rejected), default 30 km.
+          required: false
+          schema:
+            type: integer
+            format: int32
+            default: 30
+        - name: coordinates
+          in: query
+          description: Latitude and longitude in WGS84 format, separated by a comma (e.g. `40.4168,-3.7038`). Overrides the locality centroid as the search center. Latitude -90 to 90, longitude -180 to 180.
+          required: false
+          schema:
+            type: string
+            pattern: '^[+-]?[0-9]+\.?[0-9]*,[+-]?[0-9]+\.?[0-9]*$'
+            example: "40.4168,-3.7038"
+      responses:
+        "200":
+          description: Successful response with locality, boundary geometry and fuel stations
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GetMunicipalityServiceStationsResponse'
+              example:
+                municipality:
+                  municipalityId: "28079"
+                  municipality: "Madrid"
+                  province: "Madrid"
+                  region: "Comunidad de Madrid"
+                  latitude: 40.4168
+                  longitude: -3.7038
+                  centroid:
+                    type: "Point"
+                    coordinates: [-3.7038, 40.4168]
+                geometry:
+                  type: "Polygon"
+                  coordinates: [[[-3.75, 40.35], [-3.65, 40.35], [-3.65, 40.5], [-3.75, 40.5], [-3.75, 40.35]]]
+                lastUpdated: "2025-01-15T08:30:00.000Z"
+                count: 12
+                results: []
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        "404":
+          description: Municipality not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                error:
+                  message: "Municipality not found"
+                  code: "NOT_FOUND"
+        "503":
+          description: IGN centroid or boundary geometry data unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                error:
+                  message: "Municipality centroids are not available yet"
+                  code: "UPSTREAM_UNAVAILABLE"
         "500":
           description: Internal server error
           content:
@@ -780,6 +924,16 @@ components:
         region:
           type: string
           description: Autonomous region name
+        latitude:
+          type: number
+          format: double
+          nullable: true
+          description: Centroid latitude (WGS84, from IGN). Null when no centroid exists for this municipality.
+        longitude:
+          type: number
+          format: double
+          nullable: true
+          description: Centroid longitude (WGS84, from IGN). Null when no centroid exists for this municipality.
       required:
         - municipalityId
         - provinceId
@@ -787,6 +941,106 @@ components:
         - municipality
         - province
         - region
+        - latitude
+        - longitude
+
+    MunicipalityLocality:
+      type: object
+      description: A locality with its IGN centroid, as returned by the locality service-stations endpoint
+      properties:
+        municipalityId:
+          type: string
+          description: Municipality reference ID
+        municipality:
+          type: string
+          description: Municipality name
+        province:
+          type: string
+          description: Province name
+        region:
+          type: string
+          description: Autonomous region name
+        latitude:
+          type: number
+          format: double
+          description: Centroid latitude (WGS84, from IGN)
+        longitude:
+          type: number
+          format: double
+          description: Centroid longitude (WGS84, from IGN)
+        centroid:
+          $ref: '#/components/schemas/GeoJsonPoint'
+      required:
+        - municipalityId
+        - municipality
+        - province
+        - region
+        - latitude
+        - longitude
+        - centroid
+
+    GeoJsonPoint:
+      type: object
+      description: GeoJSON Point geometry; coordinates are in [longitude, latitude] order
+      properties:
+        type:
+          type: string
+          enum:
+            - Point
+        coordinates:
+          type: array
+          items:
+            type: number
+            format: double
+          minItems: 2
+          maxItems: 2
+          description: "[longitude, latitude]"
+      required:
+        - type
+        - coordinates
+
+    MunicipalityGeometry:
+      type: object
+      description: GeoJSON boundary geometry of a municipality (simplified IGN polygon, WGS84)
+      properties:
+        type:
+          type: string
+          enum:
+            - Polygon
+            - MultiPolygon
+        coordinates:
+          type: array
+          description: GeoJSON coordinates array
+          items: {}
+      required:
+        - type
+        - coordinates
+
+    GetMunicipalityServiceStationsResponse:
+      type: object
+      properties:
+        municipality:
+          $ref: '#/components/schemas/MunicipalityLocality'
+        geometry:
+          $ref: '#/components/schemas/MunicipalityGeometry'
+        lastUpdated:
+          type: string
+          format: date-time
+          description: Timestamp of the last data update from the government API
+        count:
+          type: integer
+          format: int32
+          description: Total number of fuel stations matching the query
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/FuelStation'
+      required:
+        - municipality
+        - geometry
+        - lastUpdated
+        - count
+        - results
 
     ApiError:
       type: object
@@ -805,6 +1059,7 @@ components:
                 - `VALIDATION_ERROR`: Request validation failed (400)
                 - `BAD_REQUEST`: Malformed request (400)
                 - `NOT_FOUND`: Resource or endpoint not found (404)
+                - `UPSTREAM_UNAVAILABLE`: Required upstream (IGN) data unavailable (503)
                 - `INTERNAL_ERROR`: Internal server error (500)
             details:
               description: Additional error details (validation errors, stack traces in development mode)

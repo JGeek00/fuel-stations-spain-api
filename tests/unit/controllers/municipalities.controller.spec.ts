@@ -13,7 +13,31 @@ import {
 import { municipalitiesController } from '@/interfaces/http/controllers/municipalities.controller';
 import { logger } from '@/shared/utils/logger';
 import { municipalitiesRepository } from '@/infrastructure/persistence/MunicipalitiesRepository';
-import { sendApiError } from '@/shared/errors/error-handler';
+import { sendApiError, errorStatus } from '@/shared/errors/error-handler';
+import * as centroidsModule from '@/infrastructure/persistence/MunicipalityCentroidsRepository';
+
+// Centroids singleton (S1/D4): the extended use case gates on readiness and
+// enriches rows with latitude/longitude, so existing cases seed a ready
+// repository (dummy entry => seeded ids enrich to null). Their seed literals
+// carry `latitude: null, longitude: null` to keep exact-equality assertions.
+function resolveCentroidsRepo(): Record<string, any> {
+  const mod = centroidsModule as Record<string, any>;
+  const candidates = [
+    mod.municipalityCentroidsRepository,
+    mod.centroidsRepository,
+    mod.default,
+    mod.MunicipalityCentroidsRepository,
+  ];
+  return (candidates.find((c) => c && typeof c === 'object') ?? {}) as Record<string, any>;
+}
+
+const centroidsRepo = resolveCentroidsRepo();
+
+function clearCentroids() {
+  const wipe = centroidsRepo.clear ?? centroidsRepo.reset ?? centroidsRepo.resetAll;
+  if (typeof wipe === 'function') wipe.call(centroidsRepo);
+  else centroidsRepo.replaceAll?.(new Map());
+}
 
 const mockLoggerError = vi.mocked(logger.error);
 const mockSendApiError = vi.mocked(sendApiError);
@@ -27,11 +51,25 @@ describe('municipalitiesController', () => {
     vi.clearAllMocks();
     process.env = { ...originalEnv };
     delete process.env.DISABLE_MUNICIPALITIES;
+    // Shared controller-mocks errorStatus lacks UPSTREAM_UNAVAILABLE (D6 adds
+    // 503 in the real module); override so the refactored controller maps it.
+    vi.mocked(errorStatus).mockImplementation(
+      (code: string) =>
+        ({
+          VALIDATION_ERROR: 400,
+          BAD_REQUEST: 400,
+          NOT_FOUND: 404,
+          INTERNAL_ERROR: 500,
+          UPSTREAM_UNAVAILABLE: 503,
+        })[code] ?? 500,
+    );
+    centroidsRepo.replaceAll?.(new Map([[99999, { latitude: 40.0, longitude: -3.0 }]]));
   });
 
   afterEach(() => {
     // Reset the repository store through its setter (module-level state).
     municipalitiesRepository.data = [];
+    clearCentroids();
   });
 
   describe('DISABLE_MUNICIPALITIES flag', () => {
@@ -48,6 +86,8 @@ describe('municipalitiesController', () => {
           municipality: 'Madrid',
           province: 'Madrid',
           region: 'Comunidad de Madrid',
+          latitude: null,
+          longitude: null,
         },
       ];
       const req = createMockRequest();
@@ -85,6 +125,8 @@ describe('municipalitiesController', () => {
           municipality: 'Madrid',
           province: 'Madrid',
           region: 'Comunidad de Madrid',
+          latitude: null,
+          longitude: null,
         },
         {
           municipalityId: '02',
@@ -93,6 +135,8 @@ describe('municipalitiesController', () => {
           municipality: 'Barcelona',
           province: 'Barcelona',
           region: 'Cataluña',
+          latitude: null,
+          longitude: null,
         },
       ];
       municipalitiesRepository.data = municipalities;
@@ -129,6 +173,8 @@ describe('municipalitiesController', () => {
           municipality: 'Madrid',
           province: 'Madrid',
           region: 'Comunidad de Madrid',
+          latitude: null,
+          longitude: null,
         },
         {
           municipalityId: '08',
@@ -137,6 +183,8 @@ describe('municipalitiesController', () => {
           municipality: 'Barcelona',
           province: 'Barcelona',
           region: 'Cataluña',
+          latitude: null,
+          longitude: null,
         },
         {
           municipalityId: '29',
@@ -145,6 +193,8 @@ describe('municipalitiesController', () => {
           municipality: 'Granada',
           province: 'Granada',
           region: 'Andalucía',
+          latitude: null,
+          longitude: null,
         },
       ];
       municipalitiesRepository.data = municipalities;
@@ -287,6 +337,8 @@ describe('municipalitiesController', () => {
           municipality: 'Alovera',
           province: 'Madrid',
           region: 'Comunidad de Madrid',
+          latitude: null,
+          longitude: null,
         },
         {
           municipalityId: '01001',
@@ -295,6 +347,8 @@ describe('municipalitiesController', () => {
           municipality: 'Madrid',
           province: 'Madrid',
           region: 'Comunidad de Madrid',
+          latitude: null,
+          longitude: null,
         },
       ];
       municipalitiesRepository.data = municipalities;
@@ -319,6 +373,8 @@ describe('municipalitiesController', () => {
           municipality: 'Alcalá de Henares',
           province: 'Madrid',
           region: 'Comunidad de Madrid',
+          latitude: null,
+          longitude: null,
         },
         {
           municipalityId: '03',
@@ -327,6 +383,8 @@ describe('municipalitiesController', () => {
           municipality: 'Vitoria-Gasteiz',
           province: 'Araba/Álava',
           region: 'País Vasco',
+          latitude: null,
+          longitude: null,
         },
       ];
       municipalitiesRepository.data = municipalities;
@@ -340,6 +398,137 @@ describe('municipalitiesController', () => {
       expect(res.send).toHaveBeenCalledWith({
         municipalities,
       });
+    });
+  });
+
+  describe('search/limit query passthrough and 503 gate (S3/D4/D5)', () => {
+    it('passes search through to the use case and returns enriched matches', async () => {
+      centroidsRepo.replaceAll(
+        new Map([
+          [14021, { latitude: 37.88, longitude: -4.78 }],
+          [28079, { latitude: 40.4168, longitude: -3.7038 }],
+        ]),
+      );
+      municipalitiesRepository.data = [
+        {
+          municipalityId: '14021',
+          provinceId: '14',
+          regionId: '01',
+          municipality: 'Córdoba',
+          province: 'Córdoba',
+          region: 'Andalucía',
+          latitude: null,
+          longitude: null,
+        },
+        {
+          municipalityId: '28079',
+          provinceId: '28',
+          regionId: '13',
+          municipality: 'Madrid',
+          province: 'Madrid',
+          region: 'Comunidad de Madrid',
+          latitude: null,
+          longitude: null,
+        },
+      ];
+      const req = createMockRequest({ query: { search: 'cordoba' } });
+      const res = createMockResponse();
+      const next = createMockNext();
+
+      await municipalitiesController(req, res, next);
+
+      expect(res.send).toHaveBeenCalledWith({
+        municipalities: [
+          expect.objectContaining({
+            municipality: 'Córdoba',
+            latitude: 37.88,
+            longitude: -4.78,
+          }),
+        ],
+      });
+    });
+
+    it('passes limit through to the use case when searching', async () => {
+      municipalitiesRepository.data = [
+        {
+          municipalityId: '23001',
+          provinceId: '23',
+          regionId: '01',
+          municipality: 'Aldea01',
+          province: 'Jaén',
+          region: 'Andalucía',
+          latitude: null,
+          longitude: null,
+        },
+        {
+          municipalityId: '23002',
+          provinceId: '23',
+          regionId: '01',
+          municipality: 'Aldea02',
+          province: 'Jaén',
+          region: 'Andalucía',
+          latitude: null,
+          longitude: null,
+        },
+        {
+          municipalityId: '23003',
+          provinceId: '23',
+          regionId: '01',
+          municipality: 'Aldea03',
+          province: 'Jaén',
+          region: 'Andalucía',
+          latitude: null,
+          longitude: null,
+        },
+      ];
+      const req = createMockRequest({ query: { search: 'aldea', limit: '2' } });
+      const res = createMockResponse();
+      const next = createMockNext();
+
+      await municipalitiesController(req, res, next);
+
+      const sent = (res.send as ReturnType<typeof vi.fn>).mock.calls[0][0];
+      expect(sent.municipalities).toHaveLength(2);
+      expect(sent.municipalities.map((m: any) => m.municipality)).toEqual(['Aldea01', 'Aldea02']);
+    });
+
+    it('maps UPSTREAM_UNAVAILABLE to HTTP 503 when centroids are not ready', async () => {
+      clearCentroids();
+      municipalitiesRepository.data = [
+        {
+          municipalityId: '28079',
+          provinceId: '28',
+          regionId: '13',
+          municipality: 'Madrid',
+          province: 'Madrid',
+          region: 'Comunidad de Madrid',
+          latitude: null,
+          longitude: null,
+        },
+      ];
+      const req = createMockRequest();
+      const res = createMockResponse();
+      const next = createMockNext();
+
+      await municipalitiesController(req, res, next);
+
+      expect(res.status).toHaveBeenCalledWith(503);
+      expect(res.json).toHaveBeenCalledWith(
+        expect.objectContaining({
+          error: expect.objectContaining({ code: 'UPSTREAM_UNAVAILABLE' }),
+        }),
+      );
+    });
+
+    it('maps UPSTREAM_UNAVAILABLE to HTTP 503 also when searching', async () => {
+      clearCentroids();
+      const req = createMockRequest({ query: { search: 'cordoba' } });
+      const res = createMockResponse();
+      const next = createMockNext();
+
+      await municipalitiesController(req, res, next);
+
+      expect(res.status).toHaveBeenCalledWith(503);
     });
   });
 });

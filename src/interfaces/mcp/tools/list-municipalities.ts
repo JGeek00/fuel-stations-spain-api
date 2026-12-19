@@ -29,9 +29,19 @@ export function listMunicipalitiesTool(server: McpServer, _municipalitiesReposit
           content: [{ type: 'text', text: JSON.stringify({ count: municipalities.length, municipalities }, null, 2) }],
         };
       } catch (error) {
-        logger.error('Error listing municipalities', { error: error instanceof Error ? error.message : String(error) });
+        // ApiError ({error:{message,code}}) stringifies to '[object Object]';
+        // surface message + code instead. Other throws keep `${error}`.
+        const apiError =
+          error && typeof error === 'object' && 'error' in error
+            ? (error as { error?: { message?: unknown; code?: unknown } }).error
+            : undefined;
+        const detail =
+          apiError && typeof apiError.message === 'string' && typeof apiError.code === 'string'
+            ? `${apiError.message} (${apiError.code})`
+            : `${error}`;
+        logger.error('Error listing municipalities', { error: detail });
         return {
-          content: [{ type: 'text', text: `Error listing municipalities: ${error}` }],
+          content: [{ type: 'text', text: `Error listing municipalities: ${detail}` }],
           isError: true,
         };
       }

@@ -43,6 +43,20 @@ export function createNotFoundError(message = 'Not found'): ApiError {
 }
 
 /**
+ * Creates an upstream unavailable error (503).
+ * Use when a required upstream dataset (e.g. IGN centroids) is not available
+ * in this process, so serving partial data would be wrong.
+ */
+export function createUpstreamUnavailableError(message = 'Upstream data unavailable'): ApiError {
+  return {
+    error: {
+      message,
+      code: 'UPSTREAM_UNAVAILABLE',
+    },
+  };
+}
+
+/**
  * Creates an internal server error (500).
  * In development mode, includes the stack trace in details.
  */
@@ -78,6 +92,8 @@ export function errorStatus(code: string): number {
       return 400;
     case 'NOT_FOUND':
       return 404;
+    case 'UPSTREAM_UNAVAILABLE':
+      return 503;
     case 'INTERNAL_ERROR':
       return 500;
     default:

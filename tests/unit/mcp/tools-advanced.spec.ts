@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
 
 // ── Mock the data seams: historic repository (municipalities repo is the real
 // in-memory store, seeded through its `.data` setter per test) ──────────────
@@ -68,6 +68,7 @@ import {
 } from '@/interfaces/mcp/tools';
 import { DatabaseService } from '@/infrastructure/database/database.service';
 import { municipalitiesRepository } from '@/infrastructure/persistence/MunicipalitiesRepository';
+import { municipalityCentroidsRepository } from '@/infrastructure/persistence/MunicipalityCentroidsRepository';
 import { historicRepository } from '@/infrastructure/persistence/HistoricRepository';
 import { getDatabaseStatusUseCase } from '@/application/usecases/GetDatabaseStatus.usecase';
 import { keysToCamel } from '@/shared/utils/case-keys';
@@ -96,6 +97,12 @@ describe('listMunicipalitiesTool', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     (municipalitiesRepository as any).data = sampleData;
+    // Ready centroids so the shared usecase gate passes (incl. string-throw case).
+    municipalityCentroidsRepository.replaceAll(new Map([[99999, { latitude: 40, longitude: -3 }]]));
+  });
+
+  afterEach(() => {
+    municipalityCentroidsRepository.clear();
   });
 
   it('exports a function', () => {
@@ -231,6 +238,20 @@ describe('listMunicipalitiesTool', () => {
     expect(result).toHaveProperty('isError', true);
     expect(mcpText(result)).toContain('Error listing municipalities: plain failure');
     listSpy.mockRestore();
+  });
+
+  it('callback surfaces the centroids gate error with message + code (not [object Object])', async () => {
+    const { instance, calls } = createMockMcpServer();
+    municipalityCentroidsRepository.clear();
+    listMunicipalitiesTool(instance as never, municipalitiesRepository);
+    const { callback } = getToolCallback(calls, 'list_municipalities');
+    const result = await callback({});
+
+    expect(result).toHaveProperty('isError', true);
+    const text = mcpText(result);
+    expect(text).toContain('Municipality centroids are not available yet');
+    expect(text).toContain('UPSTREAM_UNAVAILABLE');
+    expect(text).not.toContain('[object Object]');
   });
 });
 

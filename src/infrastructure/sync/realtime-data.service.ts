@@ -4,6 +4,8 @@ import { DataProviderApiService } from "@/infrastructure/providers/minetur/data-
 import { FuelStationsMapper } from "@/infrastructure/mappers";
 import { stationRepository } from "@/infrastructure/persistence/StationRepository";
 import { municipalitiesRepository } from "@/infrastructure/persistence/MunicipalitiesRepository";
+import { municipalityCentroidsRepository } from "@/infrastructure/persistence/MunicipalityCentroidsRepository";
+import { fetchAllCentroids } from "@/infrastructure/providers/ign/ign-centroids-api.service";
 import { logger } from "@/shared/utils/logger";
 
 class RealtimeDataService {
@@ -73,11 +75,30 @@ class RealtimeDataService {
     }
   }
 
+  // IGN centroids gate the municipalities endpoints (503 while not ready).
+  // Retried on every cycle until a complete valid load lands; never refetched
+  // once ready, so recovery needs no restart.
+  loadCentroids = async () => {
+    if (municipalityCentroidsRepository.isReady()) return;
+    try {
+      const centroids = await fetchAllCentroids();
+      if (!centroids || centroids.size === 0) {
+        logger.error("Failed to fetch IGN municipality centroids")
+        return
+      }
+      municipalityCentroidsRepository.replaceAll(centroids)
+      logger.info(`✅ IGN municipality centroids loaded (${centroids.size})`)
+    } catch (error) {
+      logger.error(error)
+    }
+  }
+
   loadAll = async (): Promise<void> => {
     try {
       await Promise.all([
-        this.loadStations(), 
-        this.loadMunicipalities()
+        this.loadStations(),
+        this.loadMunicipalities(),
+        this.loadCentroids()
       ]);
     } catch (error) {
       logger.error("RealtimeDataService.loadAll error:", error);

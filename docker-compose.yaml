@@ -15,6 +15,8 @@ services:
       - POSTGRES_DATABASE=db_name   # set this
     ports:
       - 3000:3000
+    volumes:
+      - /data:/app/data  # host /data bind-mounted to container /app/data (municipality polygons are downloaded to /app/data/municipality-polygons in the container; service creates the subdir)
     restart: unless-stopped
     networks:
       - fuel-stations-spain-net

@@ -22,6 +22,7 @@ vi.mock('typia', () => ({
 import { realtimeDataService } from '@/infrastructure/sync/realtime-data.service';
 import { municipalitiesController } from '@/interfaces/http/controllers/municipalities.controller';
 import { municipalitiesRepository } from '@/infrastructure/persistence/MunicipalitiesRepository';
+import { municipalityCentroidsRepository } from '@/infrastructure/persistence/MunicipalityCentroidsRepository';
 import { logger } from '@/shared/utils/logger';
 import { municipalitiesResponse, stubProviderFetch } from './helpers';
 
@@ -37,11 +38,14 @@ const createMockRes = (): Response => {
 describe('MunicipalitiesRepository (integration, real service + controller)', () => {
   beforeEach(() => {
     municipalitiesRepository.replaceAll([]);
+    // Ready centroids (unrelated codine) so the gate passes; 28079 gets null lat/lon.
+    municipalityCentroidsRepository.replaceAll(new Map([[99999, { latitude: 40, longitude: -3 }]]));
   });
 
   afterEach(() => {
     vi.unstubAllGlobals();
     municipalitiesRepository.replaceAll([]);
+    municipalityCentroidsRepository.clear();
   });
 
   it('is populated by realtimeDataService.loadMunicipalities with renamed keys', async () => {
@@ -79,6 +83,8 @@ describe('MunicipalitiesRepository (integration, real service + controller)', ()
     const res = createMockRes();
     await municipalitiesController({} as Request, res, next);
 
-    expect(res.send).toHaveBeenCalledWith({ municipalities: municipalitiesRepository.data });
+    expect(res.send).toHaveBeenCalledWith({
+      municipalities: municipalitiesRepository.data.map((m) => ({ ...m, latitude: null, longitude: null })),
+    });
   });
 });

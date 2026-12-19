@@ -3,6 +3,8 @@
 /dist
 /coverage
 /odd
+# Dev-downloaded municipality polygons (cwd-relative data dir; in Docker this is /app/data)
+/data
 
 # Files
 .env
