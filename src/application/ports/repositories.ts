@@ -65,7 +65,9 @@ export interface IMunicipalityCentroidsRepository {
   get(codine: number): MunicipalityCentroid | undefined;
   /** Resolve a centroid by (INE province code, normalized municipality name):
    *  Minetur provinceId ("28") == codine prefix, name compared diacritic-
-   *  insensitively. Undefined when no IGN row matches. */
+   *  insensitively across the systematic Minetur/IGN variants (article in
+   *  parentheses vs prepended, bilingual '/' names, '-' vs '/').
+   *  Undefined when no IGN row matches. */
   getByProvinceAndName(provinceId: unknown, name: unknown): MunicipalityCentroid | undefined;
   has(codine: number): boolean;
   size(): number;

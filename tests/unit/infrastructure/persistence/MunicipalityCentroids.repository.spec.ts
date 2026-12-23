@@ -178,6 +178,55 @@ describe('MunicipalityCentroidsRepository (S1/D1)', () => {
       expect(repo.getByProvinceAndName('28', 'Córdoba') ?? null).toBeNull();
       expect(repo.getByProvinceAndName('14', 'Madrid') ?? null).toBeNull();
     });
+
+    // Real Minetur<->IGN name divergences (verified against both live
+    // datasets): Minetur puts the article in parentheses at the end, IGN
+    // prepends it; bilingual names appear with '/' on either/both sides
+    // and with '-' instead of '/'/' '.
+    it('resolves parenthesised-article names against prepended-article IGN names', () => {
+      repo.replaceAll(
+        new Map([
+          [28001, { latitude: 41.0, longitude: -3.6, codine: 28001, nombre: 'La Acebeda' }],
+          [2006, { latitude: 39.6, longitude: -4.2, codine: 2006, nombre: 'El Ballestero' }],
+          [7037, { latitude: 40.0, longitude: 4.1, codine: 7037, nombre: 'Es Mercadal' }],
+        ]),
+      );
+
+      expect(repo.getByProvinceAndName('28', 'Acebeda (La)')).toEqual(expect.objectContaining({ codine: 28001 }));
+      expect(repo.getByProvinceAndName('07', 'Ballestero (El)')).toBeUndefined();
+      expect(repo.getByProvinceAndName('02', 'Ballestero (El)')).toEqual(expect.objectContaining({ codine: 2006 }));
+      expect(repo.getByProvinceAndName('07', 'Mercadal (Es)')).toEqual(expect.objectContaining({ codine: 7037 }));
+    });
+
+    it('resolves bilingual slash/hyphen variants from either side', () => {
+      repo.replaceAll(
+        new Map([
+          [3014, { latitude: 38.35, longitude: -0.48, codine: 3014, nombre: 'Alacant/Alicante' }],
+          [1028, { latitude: 42.57, longitude: -2.61, codine: 1028, nombre: 'Labastida/Bastida' }],
+          [20069, { latitude: 43.3, longitude: -1.99, codine: 20069, nombre: 'Donostia/San Sebastián' }],
+        ]),
+      );
+
+      expect(repo.getByProvinceAndName('03', 'Alicante/Alacant')).toEqual(expect.objectContaining({ codine: 3014 }));
+      expect(repo.getByProvinceAndName('01', 'Labastida')).toEqual(expect.objectContaining({ codine: 1028 }));
+      expect(repo.getByProvinceAndName('20', 'Donostia-San Sebastián')).toEqual(expect.objectContaining({ codine: 20069 }));
+    });
+
+    it('resolves compacted variants ("Vall de Ebo" vs "la Vall d\'Ebo") without stealing exact names', () => {
+      repo.replaceAll(
+        new Map([
+          [3135, { latitude: 38.8, longitude: -0.17, codine: 3135, nombre: "la Vall d'Ebo" }],
+          [18910, { latitude: 36.89, longitude: -3.54, codine: 18910, nombre: 'El Pinar' }],
+          [18001, { latitude: 37.14, longitude: -3.55, codine: 18001, nombre: 'Píñar' }],
+        ]),
+      );
+
+      expect(repo.getByProvinceAndName('03', 'Vall de Ebo')).toEqual(expect.objectContaining({ codine: 3135 }));
+      // Exact "Píñar" must not be stolen by El Pinar's stripped alias, and
+      // "Pinar (El)" resolves to El Pinar by its rank-0 moved-article form.
+      expect(repo.getByProvinceAndName('18', 'Píñar')).toEqual(expect.objectContaining({ codine: 18001 }));
+      expect(repo.getByProvinceAndName('18', 'Pinar (El)')).toEqual(expect.objectContaining({ codine: 18910 }));
+    });
   });
 
   describe('clear / reset', () => {
