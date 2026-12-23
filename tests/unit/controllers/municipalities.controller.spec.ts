@@ -405,13 +405,13 @@ describe('municipalitiesController', () => {
     it('passes search through to the use case and returns enriched matches', async () => {
       centroidsRepo.replaceAll(
         new Map([
-          [14021, { latitude: 37.88, longitude: -4.78 }],
-          [28079, { latitude: 40.4168, longitude: -3.7038 }],
+          [14021, { latitude: 37.88, longitude: -4.78, codine: 14021, nombre: 'Córdoba', provincia: 'Córdoba' }],
+          [28079, { latitude: 40.4168, longitude: -3.7038, codine: 28079, nombre: 'Madrid', provincia: 'Madrid' }],
         ]),
       );
       municipalitiesRepository.data = [
         {
-          municipalityId: '14021',
+          municipalityId: '2063',
           provinceId: '14',
           regionId: '01',
           municipality: 'Córdoba',
@@ -421,7 +421,7 @@ describe('municipalitiesController', () => {
           longitude: null,
         },
         {
-          municipalityId: '28079',
+          municipalityId: '4354',
           provinceId: '28',
           regionId: '13',
           municipality: 'Madrid',
@@ -496,7 +496,7 @@ describe('municipalitiesController', () => {
       clearCentroids();
       municipalitiesRepository.data = [
         {
-          municipalityId: '28079',
+          municipalityId: '4354',
           provinceId: '28',
           regionId: '13',
           municipality: 'Madrid',

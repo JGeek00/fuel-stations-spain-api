@@ -148,6 +148,38 @@ describe('MunicipalityCentroidsRepository (S1/D1)', () => {
     });
   });
 
+  describe('getByProvinceAndName (Minetur join: provinceId == codine prefix + normalized nombre)', () => {
+    it('resolves Madrid by ("28", "Madrid") -> codine 28079 centroid', () => {
+      repo.replaceAll(
+        new Map([[28079, { latitude: 40.42, longitude: -3.7, codine: 28079, nombre: 'Madrid', provincia: 'Madrid' }]]),
+      );
+
+      expect(repo.getByProvinceAndName('28', 'Madrid')).toEqual(
+        expect.objectContaining({ latitude: 40.42, longitude: -3.7, codine: 28079 }),
+      );
+    });
+
+    it('is diacritic/case/whitespace-insensitive and accepts numeric provinceId', () => {
+      repo.replaceAll(
+        new Map([[14021, { latitude: 37.849, longitude: -4.702, codine: 14021, nombre: 'Córdoba', provincia: 'Córdoba' }]]),
+      );
+
+      expect(repo.getByProvinceAndName(14, '  CORDOBA ')).toEqual(
+        expect.objectContaining({ codine: 14021 }),
+      );
+      expect(repo.getByProvinceAndName('14', 'cordoba')).toEqual(expect.objectContaining({ codine: 14021 }));
+    });
+
+    it('misses on wrong province prefix or unknown name', () => {
+      repo.replaceAll(
+        new Map([[14021, { latitude: 37.849, longitude: -4.702, codine: 14021, nombre: 'Córdoba' }]]),
+      );
+
+      expect(repo.getByProvinceAndName('28', 'Córdoba') ?? null).toBeNull();
+      expect(repo.getByProvinceAndName('14', 'Madrid') ?? null).toBeNull();
+    });
+  });
+
   describe('clear / reset', () => {
     it('exposes a clear (or reset) operation', () => {
       expect(typeof (repo.clear ?? repo.reset ?? repo.resetAll)).toBe('function');

@@ -51,12 +51,22 @@ export interface IMunicipalitiesRepository {
 export interface MunicipalityCentroid {
   latitude: number;
   longitude: number;
+  /** IGN 5-digit INE codine (map key). Minetur municipalityId is a sequential
+   *  internal id, NOT a codine — never join on it. */
+  codine?: number;
+  /** IGN layer-7 display name (e.g. "Córdoba"); join key part 2 (see below). */
+  nombre?: string;
+  provincia?: string;
 }
 
 /** In-memory IGN municipality centroids (layer 7), keyed by numeric codine. */
 export interface IMunicipalityCentroidsRepository {
   replaceAll(centroids: Map<number, MunicipalityCentroid>): void;
   get(codine: number): MunicipalityCentroid | undefined;
+  /** Resolve a centroid by (INE province code, normalized municipality name):
+   *  Minetur provinceId ("28") == codine prefix, name compared diacritic-
+   *  insensitively. Undefined when no IGN row matches. */
+  getByProvinceAndName(provinceId: unknown, name: unknown): MunicipalityCentroid | undefined;
   has(codine: number): boolean;
   size(): number;
   isReady(): boolean;

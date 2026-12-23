@@ -64,7 +64,7 @@ function clearCentroids() {
   else centroidsRepo.replaceAll?.(new Map());
 }
 
-const MADRID_CENTROID = { latitude: 40.4168, longitude: -3.7038 };
+const MADRID_CENTROID = { latitude: 40.4168, longitude: -3.7038, codine: 28079, nombre: 'Madrid', provincia: 'Madrid' };
 const POLYGON = {
   type: 'Polygon',
   coordinates: [[[-3.75, 40.35], [-3.65, 40.35], [-3.65, 40.5], [-3.75, 40.5], [-3.75, 40.35]]],
@@ -81,7 +81,7 @@ const SEEDED_STATIONS = [
 function seedMadrid() {
   municipalitiesRepository.data = [
     {
-      municipalityId: '28079',
+      municipalityId: '4354',
       provinceId: '28',
       regionId: '13',
       municipality: 'Madrid',
@@ -176,7 +176,7 @@ describe('municipalityServiceStationsController (S4/D5)', () => {
   it('returns 503 UPSTREAM_UNAVAILABLE when centroids are not ready', async () => {
     seedMadrid();
     clearCentroids();
-    const req = createMockRequest({ params: { municipalityId: '28079' } });
+    const req = createMockRequest({ params: { municipalityId: '4354' } });
     const res = createMockResponse();
     const next = createMockNext();
 
@@ -191,7 +191,7 @@ describe('municipalityServiceStationsController (S4/D5)', () => {
   it('returns 503 when the municipality is known but has no centroid', async () => {
     seedMadrid();
     seedCentroids([[29054, { latitude: 36.72, longitude: -4.42 }]]); // ready, but no 28079
-    const req = createMockRequest({ params: { municipalityId: '28079' } });
+    const req = createMockRequest({ params: { municipalityId: '4354' } });
     const res = createMockResponse();
     const next = createMockNext();
 
@@ -206,7 +206,7 @@ describe('municipalityServiceStationsController (S4/D5)', () => {
   it('returns 503 when geometry resolution fails (store null + no disk fallback)', async () => {
     seedMadrid();
     hoisted.getGeometry.mockResolvedValue(null);
-    const req = createMockRequest({ params: { municipalityId: '28079' } });
+    const req = createMockRequest({ params: { municipalityId: '4354' } });
     const res = createMockResponse();
     const next = createMockNext();
 
@@ -220,7 +220,7 @@ describe('municipalityServiceStationsController (S4/D5)', () => {
 
   it('composes 200: municipality + centroid Point [lon,lat] + geometry + delegated stations fields', async () => {
     seedMadrid();
-    const req = createMockRequest({ params: { municipalityId: '28079' } });
+    const req = createMockRequest({ params: { municipalityId: '4354' } });
     const res = createMockResponse();
     const next = createMockNext();
 
@@ -239,7 +239,7 @@ describe('municipalityServiceStationsController (S4/D5)', () => {
         longitude: MADRID_CENTROID.longitude,
       }),
     );
-    expect(String(body.municipality.municipalityId)).toBe('28079');
+    expect(String(body.municipality.municipalityId)).toBe('4354');
     // GeoJSON order is [longitude, latitude] — asserted exactly.
     expect(body.municipality.centroid).toEqual({
       type: 'Point',
@@ -258,7 +258,7 @@ describe('municipalityServiceStationsController (S4/D5)', () => {
   it('coordinates override recenters the stations query (centroid in payload unchanged)', async () => {
     seedMadrid();
     const req = createMockRequest({
-      params: { municipalityId: '28079' },
+      params: { municipalityId: '4354' },
       query: { coordinates: '41.5,-3.7' },
     });
     const res = createMockResponse();
@@ -277,7 +277,7 @@ describe('municipalityServiceStationsController (S4/D5)', () => {
   it('whitespace-only coordinates count as absent and fall back to the centroid (HTTP validation also passes trimmed-empty; see municipalities.validation.spec)', async () => {
     seedMadrid();
     const req = createMockRequest({
-      params: { municipalityId: '28079' },
+      params: { municipalityId: '4354' },
       query: { coordinates: '   ' },
     });
     const res = createMockResponse();
@@ -292,7 +292,7 @@ describe('municipalityServiceStationsController (S4/D5)', () => {
   it('inherits the distance clamp from getStationsUseCase (distance=999 behaves as 50)', async () => {
     seedMadrid();
     const req = createMockRequest({
-      params: { municipalityId: '28079' },
+      params: { municipalityId: '4354' },
       query: { distance: '999' },
     });
     const res = createMockResponse();

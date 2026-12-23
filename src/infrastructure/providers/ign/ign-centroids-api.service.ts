@@ -23,6 +23,8 @@ function timeoutSignal(ms: number): AbortSignal | undefined {
 interface CentroidFeature {
   properties?: {
     codine?: unknown;
+    nombre?: unknown;
+    provincia?: unknown;
     latitud?: unknown;
     longitud?: unknown;
     // Some payloads spell the fields latitude/longitude; accept both.
@@ -58,7 +60,7 @@ export async function fetchAllCentroids(): Promise<Map<number, MunicipalityCentr
       const entries: Record<string, string> = {
         where: "entidad_territorial='Municipio'",
         returnGeometry: 'false',
-        outFields: 'codine,latitud,longitud',
+        outFields: 'codine,nombre,provincia,latitud,longitud',
         orderByFields: 'codine ASC',
         resultRecordCount: String(PAGE_SIZE),
         resultOffset: String(offset),
@@ -95,7 +97,9 @@ export async function fetchAllCentroids(): Promise<Map<number, MunicipalityCentr
         const longitude = Number(props.longitud ?? props.longitude);
         if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) continue;
         if (latitude < LAT_MIN || latitude > LAT_MAX || longitude < LON_MIN || longitude > LON_MAX) continue;
-        centroids.set(codine, { latitude, longitude });
+        const nombre = typeof props.nombre === 'string' ? props.nombre.trim() : undefined;
+        const provincia = typeof props.provincia === 'string' ? props.provincia.trim() : undefined;
+        centroids.set(codine, { latitude, longitude, codine, nombre, provincia });
       }
       // Snapshot before adding this page: repeated iff every codine on this
       // page was already seen on a previous page.

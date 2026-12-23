@@ -72,7 +72,7 @@ const DISK_GEOMETRY: MunicipalityGeometry = {
 
 const BASE_MUNICIPALITIES: Municipality[] = [
   {
-    municipalityId: '14021',
+    municipalityId: '2063',
     provinceId: '14',
     regionId: '1',
     municipality: 'Córdoba',
@@ -80,7 +80,7 @@ const BASE_MUNICIPALITIES: Municipality[] = [
     region: 'Andalucía',
   },
   {
-    municipalityId: '28079',
+    municipalityId: '4354',
     provinceId: '28',
     regionId: '7',
     municipality: 'Madrid',
@@ -88,7 +88,7 @@ const BASE_MUNICIPALITIES: Municipality[] = [
     region: 'Comunidad de Madrid',
   },
   {
-    municipalityId: '45094',
+    municipalityId: '7113',
     provinceId: '45',
     regionId: '8',
     municipality: 'Madridejos',
@@ -96,7 +96,7 @@ const BASE_MUNICIPALITIES: Municipality[] = [
     region: 'Castilla-La Mancha',
   },
   {
-    municipalityId: '28005',
+    municipalityId: '789',
     provinceId: '28',
     regionId: '7',
     municipality: 'Alcalá de Henares',
@@ -106,7 +106,7 @@ const BASE_MUNICIPALITIES: Municipality[] = [
   {
     // Tier-1 ranking fodder: name contains "mad" mid-word (Al-mad-én) while its
     // province (Ciudad Real) does not contain "mad" at all.
-    municipalityId: '13015',
+    municipalityId: '2563',
     provinceId: '13',
     regionId: '8',
     municipality: 'Almadén',
@@ -115,19 +115,19 @@ const BASE_MUNICIPALITIES: Municipality[] = [
   },
 ];
 
-const BASE_CENTROIDS: Array<[number, { latitude: number; longitude: number }]> = [
-  [14021, CORDOBA_CENTROID],
-  [28079, { latitude: 40.4168, longitude: -3.7038 }],
-  [45094, { latitude: 39.5, longitude: -3.5 }],
-  [28005, { latitude: 40.4823, longitude: -3.3638 }],
-  [13015, { latitude: 38.8439, longitude: -4.2897 }],
+const BASE_CENTROIDS: Array<[number, { latitude: number; longitude: number; codine?: number; nombre?: string; provincia?: string }]> = [
+  [14021, { ...CORDOBA_CENTROID, codine: 14021, nombre: 'Córdoba', provincia: 'Córdoba' }],
+  [28079, { latitude: 40.4168, longitude: -3.7038, codine: 28079, nombre: 'Madrid', provincia: 'Madrid' }],
+  [45094, { latitude: 39.5, longitude: -3.5, codine: 45094, nombre: 'Madridejos', provincia: 'Toledo' }],
+  [28005, { latitude: 40.4823, longitude: -3.3638, codine: 28005, nombre: 'Alcalá de Henares', provincia: 'Madrid' }],
+  [13015, { latitude: 38.8439, longitude: -4.2897, codine: 13015, nombre: 'Almadén', provincia: 'Ciudad Real' }],
   // Ready-marker so the centroids gate passes even where seeded ids have none.
   [99999, { latitude: 40, longitude: -3 }],
 ];
 
 const seedMunicipalities = (
   extra: Municipality[] = [],
-  extraCentroids: Array<[number, { latitude: number; longitude: number }]> = [],
+  extraCentroids: Array<[number, { latitude: number; longitude: number; codine?: number; nombre?: string; provincia?: string }]> = [],
 ) => {
   municipalitiesRepository.replaceAll(
     [...BASE_MUNICIPALITIES, ...extra] as unknown as Record<string, unknown>[],
@@ -148,10 +148,10 @@ const seedRow = (stationId: string, latitude: number, longitude: number, municip
 
 const seedStations = () => getMemoryDb().insert(fuelStationsTable).values([
   // ~1km north of the Córdoba centroid.
-  seedRow('ES-COR-NEAR', 37.8897, -4.7798, 14021, 'Córdoba'),
+  seedRow('ES-COR-NEAR', 37.8897, -4.7798, 2063, 'Córdoba'),
   // ~54km north of the Córdoba centroid (outside even the clamped 50km bbox).
-  seedRow('ES-COR-FAR', 38.3697, -4.7798, 14021, 'Córdoba'),
-  seedRow('ES-MAD', 40.4168, -3.7038, 28079, 'Madrid'),
+  seedRow('ES-COR-FAR', 38.3697, -4.7798, 2063, 'Córdoba'),
+  seedRow('ES-MAD', 40.4168, -3.7038, 4354, 'Madrid'),
 ]);
 
 // Snapshots of any pre-existing polygon files for the codines this spec
@@ -207,7 +207,7 @@ describe('GET /municipalities search (e2e over real HTTP)', () => {
 
     expect(response.status).toBe(200);
     const body: any = await response.json();
-    const cordoba = body.municipalities.find((m: any) => m.municipalityId === '14021');
+    const cordoba = body.municipalities.find((m: any) => m.municipalityId === '2063');
     expect(cordoba).toBeDefined();
     expect(cordoba.municipality).toBe('Córdoba');
     expect(cordoba.latitude).toBe(37.8797);
@@ -219,7 +219,7 @@ describe('GET /municipalities search (e2e over real HTTP)', () => {
 
     expect(response.status).toBe(200);
     const body: any = await response.json();
-    const cordoba = body.municipalities.find((m: any) => m.municipalityId === '14021');
+    const cordoba = body.municipalities.find((m: any) => m.municipalityId === '2063');
     expect(cordoba).toBeDefined();
     expect(cordoba.latitude).toBe(37.8797);
     expect(cordoba.longitude).toBe(-4.7798);
@@ -286,7 +286,7 @@ describe('GET /municipalities search (e2e over real HTTP)', () => {
       expect(typeof item.latitude).toBe('number');
       expect(typeof item.longitude).toBe('number');
     }
-    const cordoba = body.municipalities.find((m: any) => m.municipalityId === '14021');
+    const cordoba = body.municipalities.find((m: any) => m.municipalityId === '2063');
     expect(cordoba.latitude).toBe(37.8797);
     expect(cordoba.longitude).toBe(-4.7798);
   });
@@ -358,7 +358,7 @@ describe('GET /municipalities search (e2e over real HTTP)', () => {
 
 describe('GET /municipalities/{id}/service-stations (e2e over real HTTP)', () => {
   it('11. happy path: municipality summary + centroid Point + geometry + near stations only', async () => {
-    const response = await fetch(`${testServer.baseUrl}/municipalities/14021/service-stations`);
+    const response = await fetch(`${testServer.baseUrl}/municipalities/2063/service-stations`);
 
     expect(response.status).toBe(200);
     const body: any = await response.json();
@@ -366,7 +366,7 @@ describe('GET /municipalities/{id}/service-stations (e2e over real HTTP)', () =>
       ['count', 'geometry', 'lastUpdated', 'municipality', 'results'].sort(),
     );
     expect(body.municipality).toEqual({
-      municipalityId: '14021',
+      municipalityId: '2063',
       municipality: 'Córdoba',
       province: 'Córdoba',
       region: 'Andalucía',
@@ -381,7 +381,7 @@ describe('GET /municipalities/{id}/service-stations (e2e over real HTTP)', () =>
   });
 
   it('12. distance=999 is clamped to 50: the ~54km station stays excluded', async () => {
-    const response = await fetch(`${testServer.baseUrl}/municipalities/14021/service-stations?distance=999`);
+    const response = await fetch(`${testServer.baseUrl}/municipalities/2063/service-stations?distance=999`);
 
     expect(response.status).toBe(200);
     const body: any = await response.json();
@@ -391,13 +391,13 @@ describe('GET /municipalities/{id}/service-stations (e2e over real HTTP)', () =>
 
   it('13. coordinates override centers the search there; municipality stays Córdoba', async () => {
     const response = await fetch(
-      `${testServer.baseUrl}/municipalities/14021/service-stations?coordinates=40.4168,-3.7038&distance=10`,
+      `${testServer.baseUrl}/municipalities/2063/service-stations?coordinates=40.4168,-3.7038&distance=10`,
     );
 
     expect(response.status).toBe(200);
     const body: any = await response.json();
     expect(body.results.map((r: any) => r.id)).toEqual(['ES-MAD']);
-    expect(body.municipality.municipalityId).toBe('14021');
+    expect(body.municipality.municipalityId).toBe('2063');
     expect(body.municipality.municipality).toBe('Córdoba');
     expect(body.municipality.latitude).toBe(37.8797);
     expect(body.municipality.longitude).toBe(-4.7798);
@@ -405,7 +405,7 @@ describe('GET /municipalities/{id}/service-stations (e2e over real HTTP)', () =>
   });
 
   it('14. whitespace-only coordinates count as absent (centroid is used)', async () => {
-    const response = await fetch(`${testServer.baseUrl}/municipalities/14021/service-stations?coordinates=%20%20`);
+    const response = await fetch(`${testServer.baseUrl}/municipalities/2063/service-stations?coordinates=%20%20`);
 
     expect(response.status).toBe(200);
     const body: any = await response.json();
@@ -414,8 +414,8 @@ describe('GET /municipalities/{id}/service-stations (e2e over real HTTP)', () =>
 
   it('15. invalid distance/coordinates -> 400 VALIDATION_ERROR', async () => {
     const badUrls = [
-      '/municipalities/14021/service-stations?distance=abc',
-      '/municipalities/14021/service-stations?coordinates=abc,-3',
+      '/municipalities/2063/service-stations?distance=abc',
+      '/municipalities/2063/service-stations?coordinates=abc,-3',
     ];
     for (const url of badUrls) {
       const response = await fetch(`${testServer.baseUrl}${url}`);
@@ -438,7 +438,7 @@ describe('GET /municipalities/{id}/service-stations (e2e over real HTTP)', () =>
   it('17. centroids not ready -> 503 UPSTREAM_UNAVAILABLE', async () => {
     municipalityCentroidsRepository.clear();
 
-    const response = await fetch(`${testServer.baseUrl}/municipalities/14021/service-stations`);
+    const response = await fetch(`${testServer.baseUrl}/municipalities/2063/service-stations`);
 
     expect(response.status).toBe(503);
     const body: any = await response.json();
@@ -449,19 +449,19 @@ describe('GET /municipalities/{id}/service-stations (e2e over real HTTP)', () =>
   it('18. geometry unavailable (provider null, no disk file) -> 503 UPSTREAM_UNAVAILABLE', async () => {
     seedMunicipalities(
       [{
-        municipalityId: '88888',
+        municipalityId: '8801',
         provinceId: '88',
         regionId: '88',
         municipality: 'Villa Test',
         province: 'Testland',
         region: 'Testland',
       }],
-      [[88888, { latitude: 40, longitude: -3 }]],
+      [[88888, { latitude: 40, longitude: -3, codine: 88888, nombre: 'Villa Test' }]],
     );
     await rm(polygonFilePath('88888'), { force: true });
     mockFetchPolygonGeometries.mockResolvedValue(null);
 
-    const response = await fetch(`${testServer.baseUrl}/municipalities/88888/service-stations`);
+    const response = await fetch(`${testServer.baseUrl}/municipalities/8801/service-stations`);
 
     expect(response.status).toBe(503);
     const body: any = await response.json();
@@ -474,17 +474,17 @@ describe('GET /municipalities/{id}/service-stations (e2e over real HTTP)', () =>
   it('19. warm disk geometry is served with zero provider calls', async () => {
     seedMunicipalities(
       [{
-        municipalityId: '77777',
+        municipalityId: '7701',
         provinceId: '77',
         regionId: '77',
         municipality: 'Diskville',
         province: 'Testland',
         region: 'Testland',
       }],
-      [[77777, { latitude: 40, longitude: -3 }]],
+      [[77777, { latitude: 40, longitude: -3, codine: 77777, nombre: 'Diskville' }]],
     );
     await getMemoryDb().insert(fuelStationsTable).values([
-      seedRow('ES-DISK', 40.01, -3.01, 77777, 'Diskville'),
+      seedRow('ES-DISK', 40.01, -3.01, 7701, 'Diskville'),
     ]);
     await mkdir(MUNICIPALITY_POLYGONS_DIR, { recursive: true });
     await writeFile(polygonFilePath('77777'), JSON.stringify(DISK_GEOMETRY), 'utf8');
@@ -493,7 +493,7 @@ describe('GET /municipalities/{id}/service-stations (e2e over real HTTP)', () =>
     mockFetchPolygonGeometries.mockClear();
 
     try {
-      const response = await fetch(`${testServer.baseUrl}/municipalities/77777/service-stations`);
+      const response = await fetch(`${testServer.baseUrl}/municipalities/7701/service-stations`);
 
       expect(response.status).toBe(200);
       const body: any = await response.json();
@@ -509,7 +509,7 @@ describe('GET /municipalities/{id}/service-stations (e2e over real HTTP)', () =>
   it('20. DISABLE_MUNICIPALITIES=true -> locality endpoint 404 Endpoint not found', async () => {
     process.env.DISABLE_MUNICIPALITIES = 'true';
     try {
-      const response = await fetch(`${testServer.baseUrl}/municipalities/14021/service-stations`);
+      const response = await fetch(`${testServer.baseUrl}/municipalities/2063/service-stations`);
 
       expect(response.status).toBe(404);
       expect(await response.json()).toEqual({

@@ -193,7 +193,8 @@ export const stationsResponse = (stations: Record<string, string>[]) => ({
 
 export const municipalitiesResponse = () => [
   {
-    IDMunicipio: '28079',
+    // Real Minetur shape: sequential internal id (NOT the INE codine 28079).
+    IDMunicipio: '4354',
     IDProvincia: '28',
     IDCCAA: '29',
     Municipio: 'Madrid',

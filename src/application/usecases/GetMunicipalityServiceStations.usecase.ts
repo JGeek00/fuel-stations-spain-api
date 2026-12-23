@@ -24,10 +24,13 @@ function upstreamUnavailable(message: string): ApiError {
  * Unknown id -> 404; centroids not ready / no centroid / no geometry -> 503.
  */
 export async function getMunicipalityServiceStationsUseCase(input: GetMunicipalityServiceStationsInput) {
-  const municipalityId = Number(input.municipalityId);
-  const municipality = municipalitiesRepository
-    .list()
-    .find((row) => parseInt(String(row.municipalityId ?? ''), 10) === municipalityId);
+  // municipalityId is the opaque Minetur sequential id (as returned by the
+  // list endpoint) — match it as a string, never as an IGN codine.
+  const wantedId = String(input.municipalityId ?? '').trim();
+  const municipality = municipalitiesRepository.list().find((row) => {
+    const id = String(row.municipalityId ?? '').trim();
+    return id === wantedId || (id !== '' && Number(id) === Number(wantedId));
+  });
 
   if (!municipality) {
     throw createNotFoundError('Municipality not found');
@@ -36,7 +39,7 @@ export async function getMunicipalityServiceStationsUseCase(input: GetMunicipali
   if (!municipalityCentroidsRepository.isReady()) {
     throw upstreamUnavailable('Municipality centroids are not available yet');
   }
-  const centroid = municipalityCentroidsRepository.get(municipalityId);
+  const centroid = municipalityCentroidsRepository.getByProvinceAndName(municipality.provinceId, municipality.municipality);
   if (!centroid) {
     throw upstreamUnavailable('Municipality centroid is not available');
   }
@@ -46,7 +49,7 @@ export async function getMunicipalityServiceStationsUseCase(input: GetMunicipali
   const center = coordinates ? coordinates : `${centroid.latitude},${centroid.longitude}`;
   const stations = await getStationsUseCase({ coordinates: center, distance: input.distance });
 
-  const codine5 = String(municipalityId).padStart(5, '0');
+  const codine5 = String(centroid.codine ?? '').padStart(5, '0');
   const geometry = await municipalityPolygonsStore.getGeometry(codine5);
   if (!geometry) {
     throw upstreamUnavailable('Municipality boundary geometry is not available');

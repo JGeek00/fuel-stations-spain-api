@@ -38,7 +38,7 @@ const createMockRes = (): Response => {
 describe('MunicipalitiesRepository (integration, real service + controller)', () => {
   beforeEach(() => {
     municipalitiesRepository.replaceAll([]);
-    // Ready centroids (unrelated codine) so the gate passes; 28079 gets null lat/lon.
+    // Ready centroids (unrelated codine) so the gate passes; 4354 (Madrid, province 28) gets null lat/lon: no IGN nombre match seeded.
     municipalityCentroidsRepository.replaceAll(new Map([[99999, { latitude: 40, longitude: -3 }]]));
   });
 
@@ -55,7 +55,7 @@ describe('MunicipalitiesRepository (integration, real service + controller)', ()
 
     expect(municipalitiesRepository.data).toEqual([
       {
-        municipalityId: '28079',
+        municipalityId: '4354',
         provinceId: '28',
         regionId: '29',
         municipality: 'Madrid',

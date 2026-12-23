@@ -48,7 +48,9 @@ export function listMunicipalitiesUseCase(filters?: ListMunicipalitiesFilters) {
   });
 
   const enriched: Array<Record<string, unknown> & { latitude: number | null; longitude: number | null }> = rows.map((row) => {
-    const centroid = municipalityCentroidsRepository.get(parseInt(String(row.municipalityId ?? ''), 10));
+    // Minetur municipalityId is a sequential internal id, NOT the IGN codine:
+    // resolve via (provinceId == codine prefix, normalized municipality name).
+    const centroid = municipalityCentroidsRepository.getByProvinceAndName(row.provinceId, row.municipality);
     return {
       ...row,
       latitude: centroid?.latitude ?? null,

@@ -46,10 +46,11 @@ function row(
   municipality: string,
   province: string,
   region = 'Andalucía',
+  provinceId = '00',
 ) {
   return {
     municipalityId,
-    provinceId: '00',
+    provinceId,
     regionId: '00',
     municipality,
     province,
@@ -100,16 +101,16 @@ describe('listMunicipalitiesUseCase readiness gate (S1/S3/D4)', () => {
 describe('listMunicipalitiesUseCase enrichment (S1/D4)', () => {
   beforeEach(() => {
     seedCentroids([
-      [28079, { latitude: 40.4168, longitude: -3.7038 }],
-      [14021, { latitude: 37.88, longitude: -4.78 }],
-      [4002, { latitude: 37.18, longitude: -2.75 }],
+      [28079, { latitude: 40.4168, longitude: -3.7038, codine: 28079, nombre: 'Madrid', provincia: 'Madrid' } as never],
+      [14021, { latitude: 37.88, longitude: -4.78, codine: 14021, nombre: 'Córdoba', provincia: 'Córdoba' } as never],
+      [4002, { latitude: 37.18, longitude: -2.75, codine: 4002, nombre: 'Abla', provincia: 'Almería' } as never],
     ]);
   });
 
-  it('joins latitude/longitude by municipality id', async () => {
+  it('joins latitude/longitude by provinceId + normalized name (ids are sequential, not codines)', async () => {
     municipalitiesRepository.data = [
-      row('28079', 'Madrid', 'Madrid', 'Comunidad de Madrid'),
-      row('14021', 'Córdoba', 'Córdoba'),
+      row('4354', 'Madrid', 'Madrid', 'Comunidad de Madrid', '28'),
+      row('2063', 'Córdoba', 'Córdoba', 'Andalucía', '14'),
     ];
 
     const { municipalities } = await callUseCase();
@@ -122,8 +123,31 @@ describe('listMunicipalitiesUseCase enrichment (S1/D4)', () => {
     );
   });
 
-  it('joins by parseInt(municipalityId): "04002" hits centroid 4002', async () => {
-    municipalitiesRepository.data = [row('04002', 'Abla', 'Almería')];
+  it('joins by province+name with real Minetur/IGN shapes (sequential ids are NOT codines)', async () => {
+    // Real live shapes: Minetur Madrid id "4354" provinceId "28"; IGN codine
+    // 28079 nombre "Madrid" provincia "Madrid". Córdoba: Minetur "2063"/"14"
+    // -> IGN codine 14021 (37.849,-4.702), NOT codine 02063 (wrong town).
+    seedCentroids([
+      [28079, { latitude: 40.42, longitude: -3.7, codine: 28079, nombre: 'Madrid', provincia: 'Madrid' } as never],
+      [14021, { latitude: 37.849, longitude: -4.702, codine: 14021, nombre: 'Córdoba', provincia: 'Córdoba' } as never],
+    ]);
+    municipalitiesRepository.data = [
+      { municipalityId: '4354', provinceId: '28', regionId: '13', municipality: 'Madrid', province: 'MADRID', region: 'Madrid' },
+      { municipalityId: '2063', provinceId: '14', regionId: '01', municipality: 'Córdoba', province: 'CÓRDOBA', region: 'Andalucia' },
+    ] as never;
+
+    const { municipalities } = await callUseCase();
+
+    expect(municipalities.find((m: any) => m.municipality === 'Madrid')).toEqual(
+      expect.objectContaining({ latitude: 40.42, longitude: -3.7 }),
+    );
+    expect(municipalities.find((m: any) => m.municipality === 'Córdoba')).toEqual(
+      expect.objectContaining({ latitude: 37.849, longitude: -4.702 }),
+    );
+  });
+
+  it('resolves the codine prefix from provinceId "04" for the Abla row (any sequential id)', async () => {
+    municipalitiesRepository.data = [row('04002', 'Abla', 'Almería', 'Andalucía', '04')];
 
     const { municipalities } = await callUseCase();
 

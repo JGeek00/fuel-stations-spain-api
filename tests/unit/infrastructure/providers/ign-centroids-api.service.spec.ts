@@ -56,11 +56,11 @@ function normalizeRows(result: unknown): CentroidRow[] | null {
   return null;
 }
 
-function feature(codine: string, latitud: unknown, longitud: unknown) {
+function feature(codine: string, latitud: unknown, longitud: unknown, nombre?: string, provincia?: string) {
   return {
     type: 'Feature',
     geometry: null,
-    properties: { codine, latitud, longitud, latitude: latitud, longitude: longitud },
+    properties: { codine, nombre, provincia, latitud, longitud, latitude: latitud, longitude: longitud },
   };
 }
 
@@ -90,14 +90,22 @@ describe('fetchAllCentroids (IGN layer 7 centroids, S1/D1)', () => {
       okResponse({
         type: 'FeatureCollection',
         exceededTransferLimit: false,
-        features: [feature('28079', 40.4168, -3.7038), feature('04002', 37.18, -2.75)],
+        features: [
+          feature('28079', 40.4168, -3.7038, 'Madrid', 'Madrid'),
+          feature('04002', 37.18, -2.75, 'Abla', 'Almería'),
+        ],
       }),
     );
 
-    const rows = normalizeRows(await fetchAllCentroids());
+    const result = await fetchAllCentroids();
+    const rows = normalizeRows(result);
 
     expect(rows).not.toBeNull();
     expect(rows).toHaveLength(2);
+    // nombre/provincia are carried (join key with Minetur rows; see S1 fix).
+    expect((result as Map<number, unknown>).get(28079)).toEqual(
+      expect.objectContaining({ codine: 28079, nombre: 'Madrid', provincia: 'Madrid' }),
+    );
     expect(rows!.find((r) => r.codine === 28079)).toEqual(
       expect.objectContaining({ latitude: 40.4168, longitude: -3.7038 }),
     );

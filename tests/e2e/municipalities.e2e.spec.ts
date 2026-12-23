@@ -20,7 +20,7 @@ let testServer: TestServer;
 
 const seededMunicipalities: Municipality[] = [
   {
-    municipalityId: '28079',
+    municipalityId: '4354',
     provinceId: '28',
     regionId: '7',
     municipality: 'Madrid',
